@@ -1,0 +1,42 @@
+name: Android check
+# Unpacks chess/source.zip, builds a test APK and plays a move on an Android emulator with the network off.
+on: { push: { branches: [main], paths: ['android-check/**'] }, workflow_dispatch: {} }
+permissions: { contents: read }
+concurrency: { group: check, cancel-in-progress: true }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env: { OPEN: '1' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - name: Build
+        run: |
+          mkdir app && cd app && unzip -q ../chess/source.zip && mkdir -p scripts && cp ../android-check/*.sh ../android-check/*.mjs scripts/
+          npm ci
+          npm run build
+          mkdir -p android/app/src/main/assets/web && cp -r dist/. android/app/src/main/assets/web
+          cd android && sh gradlew --no-daemon -q -Popen assembleDebug
+      - name: Free disk space for the emulator
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL && df -h /
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: false
+          ram-size: 4096M
+          disk-size: 4096M
+          profile: pixel_tablet
+          script: cd app && bash scripts/apk_smoke.sh android/app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: smoke, path: app/smoke, if-no-files-found: warn }

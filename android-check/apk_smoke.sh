@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Inside an Android emulator: install, switch the network off, start, play a move against the computer, check nothing crashed.
+set -u
+( while sleep 5; do echo "host $(free -m | awk '/Mem/{print "used "$3" free "$7}') emulator $(ps -eo rss,comm | awk '/qemu/{s+=$1} END{print int(s/1024)}')"; done ) & HOSTLOG=$!; trap 'kill $HOSTLOG' EXIT   # the test machine is small, so show its memory
+PKG=${2:-com.mychess3d.app}; FAIL=0; mkdir -p smoke
+adb install -r "$1" || { echo "FAIL: install"; exit 1; }
+adb shell cmd connectivity airplane-mode enable; sleep 2
+adb shell settings put secure immersive_mode_confirmations confirmed   # Android's first-time full-screen tip would swallow the back press
+# Pop-ups about other apps freezing (the launcher, Google's apps) would cover the game and swallow the taps. A freeze of our own app still fails the test, see the end.
+adb shell settings put global hide_error_dialogs 1
+# A fresh emulator is busy with Google's own apps for a while; wait until it is calm (at most 3 minutes), so that our app is measured, not theirs.
+for i in $(seq 18); do L=$(adb shell cat /proc/loadavg | cut -d' ' -f1); echo "load $L"; awk "BEGIN{exit !($L<3)}" && break; sleep 10; done
+adb logcat -c; adb shell am start -W -n $PKG/com.mychess3d.MainActivity
+shot() { adb exec-out screencap -p > smoke/$1.png; }
+alive() { [ "$(timeout 10 adb get-state 2>/dev/null)" = device ] || { echo "FAIL: the emulator itself stopped at: $1"; exit 1; }; }
+js() { timeout 100 node scripts/cdp.mjs "$1"; }
+attach() { sleep 5; PID=$(adb shell pidof $PKG | tr -d '\r'); adb forward tcp:9222 localabstract:webview_devtools_remote_$PID; for i in $(seq 40); do [ "$(js 'typeof vc' 2>/dev/null)" = object ] && { echo "game ready after $SECONDS s"; return; }; sleep 2; done; echo "FAIL: game did not start"; FAIL=1; }
+SECONDS=0; attach; sleep 5; shot home
+if [ $PKG = com.mychess3d.app ]; then   # the app for everyone: a new player fills in the details first
+  [ "$(js '!!document.querySelector(".welcome")&&!vc.store.ready&&vc.store.name===""')" = true ] && echo "OK: asks who is playing" || { echo "FAIL: details page"; FAIL=1; }
+  js "(()=>{const q=t=>[...document.querySelectorAll('.welcome button')].find(b=>b.textContent===t).click();q('${WHO:-Girl}');document.querySelector('#nm').value='Meenu';q('Ammu');q('Start playing')})()"; sleep 4; alive 'new player'; shot player
+  [ "$(js 'vc.store.name+vc.store.pet+vc.store.kid+document.querySelector("h1").textContent')" = "MeenuAmmu$(echo ${WHO:-Girl} | tr A-Z a-z)Meenu’sChess" ] && echo "OK: player saved" || { echo "FAIL: player: $(js 'vc.store.name+vc.store.pet+vc.store.kid+document.querySelector("h1").textContent')"; FAIL=1; }
+fi
+echo "info: $(js 'JSON.stringify({info:vc.view.info(),dpr:devicePixelRatio,w:innerWidth,h:innerHeight,online:navigator.onLine})')"
+js "vc.load([],{mode:'ai',human:'w',level:3})"; sleep 12
+for s in e2 e4; do read -r x y < <(js "(()=>{const q=vc.view.screen('$s');return Math.round(q.x*devicePixelRatio)+' '+Math.round(q.y*devicePixelRatio)})()"); echo "tap $s $x $y"; adb shell input tap $x $y; sleep 2; done
+sleep 15; alive 'first moves'; shot game; P=$(js 'vc.game.ply'); echo "moves played: $P"; [ "$P" = 2 ] || { echo "FAIL: expected my move and the computer's reply"; FAIL=1; }
+adb shell input keyevent BACK; sleep 6; shot back; [ "$(js 'document.body.dataset.screen')" = home ] && echo "OK: back button" || { echo "FAIL: back button"; FAIL=1; }
+adb shell am force-stop $PKG; adb shell am start -W -n $PKG/com.mychess3d.MainActivity >/dev/null; SECONDS=0; attach
+[ $PKG != com.mychess3d.app ] || { [ "$(js 'vc.store.name')" = Meenu ] && echo "OK: player kept after restart" || { echo "FAIL: player lost"; FAIL=1; }; }
+[ "$(js 'vc.store.game.moves.length')" = 2 ] && echo "OK: game kept after restart" || { echo "FAIL: saved game"; FAIL=1; }
+timeout 60 adb logcat -d > smoke/log.txt; grep -E "FATAL EXCEPTION|ANR in $PKG" -A6 smoke/log.txt | head -20; grep -A3 "FATAL EXCEPTION" smoke/log.txt | grep -q "$PKG" && { echo "FAIL: crash"; FAIL=1; }
+grep -q "ANR in $PKG" smoke/log.txt && { echo "FAIL: our app froze"; FAIL=1; }
+[ $FAIL = 0 ] && echo "ALL OK"; exit $FAIL
