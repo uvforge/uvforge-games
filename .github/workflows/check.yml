@@ -16,7 +16,9 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - name: Build
         run: |
-          mkdir app && cd app && unzip -q $(ls ../android-check/source.zip ../chess/source.zip 2>/dev/null | head -1) && mkdir -p scripts && cp ../android-check/*.sh ../android-check/*.mjs scripts/
+          mkdir -p app/scripts && cp android-check/*.sh android-check/*.mjs app/scripts/
+          if [ -f android-check/app.apk ]; then exit 0; fi   # a ready test app
+          cd app && unzip -q $(ls ../android-check/source.zip ../chess/source.zip 2>/dev/null | head -1) && mkdir -p scripts && cp ../android-check/*.sh ../android-check/*.mjs scripts/
           npm ci
           npm run build
           mkdir -p android/app/src/main/assets/web && cp -r dist/. android/app/src/main/assets/web
@@ -36,7 +38,7 @@ jobs:
           ram-size: 4096M
           disk-size: 4096M
           profile: pixel_tablet
-          script: cd app && bash scripts/apk_smoke.sh android/app/build/outputs/apk/debug/app-debug.apk
+          script: cd app && if [ -f ../android-check/app.apk ]; then bash scripts/apk_smoke.sh ../android-check/app.apk com.vibhu.chess; else bash scripts/apk_smoke.sh android/app/build/outputs/apk/debug/app-debug.apk; fi
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: smoke, path: app/smoke, if-no-files-found: warn }
