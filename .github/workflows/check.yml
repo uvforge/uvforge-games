@@ -1,5 +1,5 @@
 name: Android check
-# Unpacks chess/source.zip, builds a test APK and plays a move on an Android emulator with the network off.
+# Unpacks android-check/source.zip (a version not released yet) or else chess/source.zip, builds a test APK and plays a move on an Android emulator with the network off.
 on: { push: { branches: [main], paths: ['android-check/**'] }, workflow_dispatch: {} }
 permissions: { contents: read }
 concurrency: { group: check, cancel-in-progress: true }
@@ -16,7 +16,7 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - name: Build
         run: |
-          mkdir app && cd app && unzip -q ../chess/source.zip && mkdir -p scripts && cp ../android-check/*.sh ../android-check/*.mjs scripts/
+          mkdir app && cd app && unzip -q $(ls ../android-check/source.zip ../chess/source.zip 2>/dev/null | head -1) && mkdir -p scripts && cp ../android-check/*.sh ../android-check/*.mjs scripts/
           npm ci
           npm run build
           mkdir -p android/app/src/main/assets/web && cp -r dist/. android/app/src/main/assets/web

@@ -29,6 +29,16 @@ adb shell input keyevent BACK; sleep 6; shot back; [ "$(js 'document.body.datase
 adb shell am force-stop $PKG; adb shell am start -W -n $PKG/com.mychess3d.MainActivity >/dev/null; SECONDS=0; attach
 [ $PKG != com.mychess3d.app ] || { [ "$(js 'vc.store.name')" = Meenu ] && echo "OK: player kept after restart" || { echo "FAIL: player lost"; FAIL=1; }; }
 [ "$(js 'vc.store.game.moves.length')" = 2 ] && echo "OK: game kept after restart" || { echo "FAIL: saved game"; FAIL=1; }
+# Legend Mode: opens only after the Crown Keeper, a wrong move costs a life, the secret world opens after the last boss.
+if [ "$(js 'vc.stops.includes("grand")')" = true ]; then
+  js "(()=>{const i=vc.stops.indexOf('keeper');for(const s of vc.stops.slice(0,i+1))vc.store.adv.stars[s]=2;vc.adventure();vc.adv.begin(i+1)})()"; sleep 8; alive 'Legend Mode'; shot legend
+  js "(()=>{const v=vc.adv,good=v.quests[v.round][v.step*2+1],m=v.c.moves({verbose:true}).find(m=>m.lan!==good&&!m.san.endsWith('#')&&!m.promotion);v.tap(m.from);v.tap(m.to)})()"; sleep 10; shot life
+  [ "$(js 'vc.adv.hearts')" = 2 ] && echo "OK: Legend Mode, one life lost" || { echo "FAIL: Legend Mode lives: $(js 'vc.adv.hearts')"; FAIL=1; }
+  js "vc.adv.begin(vc.stops.indexOf('scout'))"; sleep 8; js "(()=>{vc.adv.tap('e2');vc.adv.tap('e4')})()"; sleep 15; shot boss
+  [ "$(js 'vc.store.adv.duel.moves.length')" = 2 ] && echo "OK: Legend boss answers, game kept" || { echo "FAIL: Legend boss"; FAIL=1; }
+  js "(()=>{for(const s of vc.stops)vc.store.adv.stars[s]??=2;vcBack();vcBack()})()"; sleep 4; js "document.querySelector('.world.lava').click()"; sleep 8; alive 'Lava'; shot lava
+  [ "$(js 'vc.store.theme')" = lava ] && echo "OK: secret world" || { echo "FAIL: secret world: $(js 'vc.store.theme')"; FAIL=1; }
+fi
 timeout 60 adb logcat -d > smoke/log.txt; grep -E "FATAL EXCEPTION|ANR in $PKG" -A6 smoke/log.txt | head -20; grep -A3 "FATAL EXCEPTION" smoke/log.txt | grep -q "$PKG" && { echo "FAIL: crash"; FAIL=1; }
 grep -q "ANR in $PKG" smoke/log.txt && { echo "FAIL: our app froze"; FAIL=1; }
 [ $FAIL = 0 ] && echo "ALL OK"; exit $FAIL
