@@ -39,6 +39,15 @@ if [ "$(js 'vc.stops.includes("grand")')" = true ]; then
   js "(()=>{for(const s of vc.stops)vc.store.adv.stars[s]??=2;vcBack();vcBack()})()"; sleep 4; js "document.querySelector('.world.lava').click()"; sleep 8; alive 'Lava'; shot lava
   [ "$(js 'vc.store.theme')" = lava ] && echo "OK: secret world" || { echo "FAIL: secret world: $(js 'vc.store.theme')"; FAIL=1; }
 fi
+# What the newer app shell can do, then a won game up to the winner's card.
+if [ "$(js 'typeof (window.ChessApp||window.VibhuApp).shareFile')" = function ]; then
+  [ "$(js '(window.ChessApp||window.VibhuApp).saveFile("t.jpg","image/jpeg",document.createElement("canvas").toDataURL("image/jpeg").split(",")[1])')" = true ] && echo "OK: picture saved in the gallery" || { echo "FAIL: save picture"; FAIL=1; }
+  [ "$(js '(window.ChessApp||window.VibhuApp).openUrl("file:///sdcard/x")')" = false ] && echo "OK: only web, mail, phone links open" || { echo "FAIL: openUrl"; FAIL=1; }
+  js "vc.load('e2e4 e7e5 d1h5 b8c6 f1c4 g8f6'.split(' '),{mode:'ai',level:3});setTimeout(()=>vc.commit('h5','f7'),1500)"; sleep 5; shot mate; sleep 5; shot fireworks; sleep 35; alive 'checkmate'; shot card
+  [ "$(js '!!document.querySelector(".wincard canvas")')" = true ] && echo "OK: winner's card" || { echo "FAIL: winner's card"; FAIL=1; }
+  js "document.querySelector('.winrow .primary').click()"; sleep 6; shot share; adb shell dumpsys activity activities | grep -m1 -E "ResumedActivity.*(Chooser|Resolver|intentresolver)" && echo "OK: share sheet" || { echo "FAIL: share sheet"; FAIL=1; }
+  adb shell input keyevent BACK; sleep 3
+fi
 timeout 60 adb logcat -d > smoke/log.txt; grep -E "FATAL EXCEPTION|ANR in $PKG" -A6 smoke/log.txt | head -20; grep -A3 "FATAL EXCEPTION" smoke/log.txt | grep -q "$PKG" && { echo "FAIL: crash"; FAIL=1; }
 grep -q "ANR in $PKG" smoke/log.txt && { echo "FAIL: our app froze"; FAIL=1; }
 [ $FAIL = 0 ] && echo "ALL OK"; exit $FAIL
