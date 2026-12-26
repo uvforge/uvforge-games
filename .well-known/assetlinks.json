@@ -1,0 +1,26 @@
+[
+ {
+  "relation": [
+   "delegate_permission/common.handle_all_urls"
+  ],
+  "target": {
+   "namespace": "android_app",
+   "package_name": "com.mychess3d.app",
+   "sha256_cert_fingerprints": [
+    "21:B1:98:7E:16:CF:F3:4D:45:D3:65:76:8F:A1:4A:D9:7F:24:B8:F0:49:68:30:7C:A8:56:6C:2B:DC:74:B6:E5"
+   ]
+  }
+ },
+ {
+  "relation": [
+   "delegate_permission/common.handle_all_urls"
+  ],
+  "target": {
+   "namespace": "android_app",
+   "package_name": "com.vibhu.chess",
+   "sha256_cert_fingerprints": [
+    "0D:5B:CF:0F:E9:1B:6C:33:B2:30:4C:2A:B1:37:A8:63:FF:BD:23:78:8F:11:24:27:C6:59:9F:F8:27:C4:67:F3"
+   ]
+  }
+ }
+]

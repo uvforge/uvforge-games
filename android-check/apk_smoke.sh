@@ -48,6 +48,17 @@ if [ "$(js 'typeof (window.ChessApp||window.VibhuApp).shareFile')" = function ];
   js "document.querySelector('.winrow .primary').click()"; sleep 6; shot share; adb shell dumpsys activity activities | grep -m1 -E "ResumedActivity.*(Chooser|Resolver|intentresolver)" && echo "OK: share sheet" || { echo "FAIL: share sheet"; FAIL=1; }
   adb shell input keyevent BACK; sleep 3
 fi
+# Abilities kept ready for later: Bluetooth, speech, links. No second device here, so only that they answer and nothing crashes.
+if [ "$(js 'typeof (window.ChessAppMore||window.VibhuAppMore)')" = object ]; then
+  js "window.M=window.ChessAppMore||window.VibhuAppMore;window.got=[];const o=vcNative;vcNative=(n,v)=>{got.push([n,v]);o(n,v)};1"
+  for p in RECORD_AUDIO BLUETOOTH_SCAN BLUETOOTH_CONNECT BLUETOOTH_ADVERTISE; do adb shell pm grant $PKG android.permission.$p; done
+  echo "info: bluetooth $(js 'M.nearState()') needs '$(js 'M.nearNeeds()')' listens $(js 'M.canListen()')"
+  js "M.nearFind();M.nearJoin('00:11:22:33:44:55');M.listen('ta-IN');1"; sleep 14; js "M.stopListening();M.nearStop();M.orient('landscape');M.orient('');1"; echo "info: answers $(js 'JSON.stringify(got)')"
+  js "got.length=0;M.nearHost();1"; sleep 5; shot near; adb shell input keyevent BACK; sleep 2; js "M.nearStop();1"
+  [ "$(js 'M.nearSend("x")')" = false ] && echo "OK: nearby play answers" || { echo "FAIL: nearby play"; FAIL=1; }
+  adb shell am start -W -a android.intent.action.VIEW -d 'https://games.uvforge.in/chess#K4B5V' $PKG >/dev/null; sleep 4; alive link; shot link
+  [ "$(js 'document.querySelector("#code")?.value')" = K4B5V ] && echo "OK: invitation link opens the app" || { echo "FAIL: invitation link: $(js 'document.querySelector("#code")?.value+"|"+location.href')"; FAIL=1; }
+fi
 timeout 60 adb logcat -d > smoke/log.txt; grep -E "FATAL EXCEPTION|ANR in $PKG" -A6 smoke/log.txt | head -20; grep -A3 "FATAL EXCEPTION" smoke/log.txt | grep -q "$PKG" && { echo "FAIL: crash"; FAIL=1; }
 grep -q "ANR in $PKG" smoke/log.txt && { echo "FAIL: our app froze"; FAIL=1; }
 [ $FAIL = 0 ] && echo "ALL OK"; exit $FAIL
